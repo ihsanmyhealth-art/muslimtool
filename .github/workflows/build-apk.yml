@@ -1,0 +1,62 @@
+name: Build Android APK
+
+on:
+  push:
+    branches: [ main, master ]
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v4
+        with:
+          java-version: '17'
+          distribution: 'temurin'
+
+      - name: Setup Gradle 8.9
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.9'
+
+      - name: Detect project root and build Debug APK
+        run: |
+          if [ -f "gradlew" ]; then
+            PROJECT_DIR="."
+          elif [ -f "PrayerQiblaQuranApp/gradlew" ]; then
+            PROJECT_DIR="PrayerQiblaQuranApp"
+          elif [ -f "app/build.gradle.kts" ]; then
+            PROJECT_DIR="."
+            gradle wrapper --gradle-version 8.9
+          elif [ -f "PrayerQiblaQuranApp/app/build.gradle.kts" ]; then
+            PROJECT_DIR="PrayerQiblaQuranApp"
+            gradle wrapper --gradle-version 8.9 --project-dir "$PROJECT_DIR"
+          else
+            echo "Could not locate Android project root"
+            ls -la
+            exit 1
+          fi
+
+          echo "Using project directory: $PROJECT_DIR"
+          cd "$PROJECT_DIR"
+          chmod +x gradlew || true
+          if [ -x "./gradlew" ]; then
+            ./gradlew assembleDebug --no-daemon
+          else
+            gradle assembleDebug --no-daemon
+          fi
+
+          mkdir -p "$GITHUB_WORKSPACE/output_apk"
+          cp app/build/outputs/apk/debug/app-debug.apk "$GITHUB_WORKSPACE/output_apk/PrayerQiblaQuran-debug.apk"
+
+      - name: Upload APK Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: PrayerQiblaQuran-APK
+          path: output_apk/PrayerQiblaQuran-debug.apk
+          if-no-files-found: error
